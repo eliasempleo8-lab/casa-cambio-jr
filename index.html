@@ -3,11 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Casa de Cambio JR — Control Mensual (Local + Firebase)</title>
+  <title>Casa de Cambio JR — Control Mensual (Local)</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <style>
     :root {
       --bg: #0b0f17;
@@ -82,21 +79,9 @@
       font-weight: 600;
       padding: 6px 10px;
       border-radius: 999px;
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-
-    .badge.ok {
-      color: var(--green);
       background: var(--green-bg);
-      border-color: rgba(16, 185, 129, 0.3);
-    }
-
-    .badge.err {
-      color: #fca5a5;
-      background: var(--red-bg);
-      border-color: rgba(239, 68, 68, 0.35);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--green);
     }
 
     .net-box {
@@ -209,8 +194,6 @@
       color: #e2e8f0;
     }
 
-    input[type="email"],
-    input[type="password"],
     input[type="number"],
     input[type="text"],
     input[type="datetime-local"] {
@@ -362,16 +345,6 @@
     .msg.err {
       color: #fca5a5;
     }
-
-    .hidden {
-      display: none !important;
-    }
-
-    .section-title {
-      margin: 0;
-      font-size: 1rem;
-      font-weight: 700;
-    }
   </style>
 </head>
 <body>
@@ -379,36 +352,12 @@
     <div class="card header">
       <div>
         <h1 class="brand-title">CASA DE CAMBIO JR</h1>
-        <div class="brand-sub">Registro mensual CLP / USDT — Conectado a Firebase</div>
+        <div class="brand-sub">Registro mensual CLP / USDT — Guardado local en este dispositivo</div>
       </div>
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span id="syncBadge" class="badge">Inicializando...</span>
-        <button id="logoutBtn" class="icon-btn hidden" type="button">Cerrar sesión</button>
-      </div>
+      <span class="badge">Modo local activo</span>
     </div>
 
-    <div id="authCard" class="card">
-      <h2 class="section-title" style="margin-bottom:6px;">Iniciar sesión</h2>
-      <p class="brand-sub" style="margin-bottom:14px;">
-        Inicia sesión con el correo y contraseña registrados en Firebase Authentication.
-      </p>
-      <form id="loginForm" class="form-grid">
-        <div class="field">
-          <label class="label-row" for="loginEmail">Correo electrónico</label>
-          <input id="loginEmail" type="email" required placeholder="tu-correo@ejemplo.com" autocomplete="email" />
-        </div>
-        <div class="field">
-          <label class="label-row" for="loginPass">Contraseña</label>
-          <input id="loginPass" type="password" required placeholder="••••••••" autocomplete="current-password" />
-        </div>
-        <div class="field full">
-          <button class="btn btn-primary" type="submit">Entrar al sistema</button>
-        </div>
-      </form>
-      <div id="authMsg" class="msg"></div>
-    </div>
-
-    <div id="appCard" class="card hidden">
+    <div id="appCard" class="card">
       <div id="netBox" class="net-box">
         <div class="net-label">Balance Neto USDT</div>
         <div id="netUsdtValue" class="net-value">0.00 USDT</div>
@@ -503,25 +452,9 @@
   </div>
 
   <script>
-    const firebaseConfig = {
-      apiKey: "AIzaSyCsfwjTlti1Fz_AaxdMgfsejozkAfV0fb4",
-      authDomain: "casa-cambio-jr.firebaseapp.com",
-      projectId: "casa-cambio-jr",
-      storageBucket: "casa-cambio-jr.firebasestorage.app",
-      messagingSenderId: "1081419322316",
-      appId: "1:1081419322316:web:73def9b6773ccbcdb54369"
-    };
+    const STORAGE_KEY = "casa_de_cambio_jr_movimientos_v1";
 
-    const syncBadge = document.getElementById("syncBadge");
-    const logoutBtn = document.getElementById("logoutBtn");
-    const authCard = document.getElementById("authCard");
-    const appCard = document.getElementById("appCard");
-    const loginForm = document.getElementById("loginForm");
-    const loginEmail = document.getElementById("loginEmail");
-    const loginPass = document.getElementById("loginPass");
-    const authMsg = document.getElementById("authMsg");
     const appMsg = document.getElementById("appMsg");
-
     const fechaInput = document.getElementById("fechaInput");
     const clpInput = document.getElementById("clpInput");
     const notaInput = document.getElementById("notaInput");
@@ -542,16 +475,8 @@
     const totalUsdtStat = document.getElementById("totalUsdtStat");
     const soldUsdtStat = document.getElementById("soldUsdtStat");
 
-    let auth = null;
-    let db = null;
-    let unsubscribeSnapshot = null;
     let movimientosCache = [];
     let buyActive = false;
-
-    function setBadge(text, mode = "") {
-      syncBadge.textContent = text;
-      syncBadge.className = "badge" + (mode ? " " + mode : "");
-    }
 
     function setDefaultDate() {
       const now = new Date();
@@ -582,6 +507,23 @@
     function num(val) {
       const n = parseFloat(val);
       return Number.isFinite(n) ? n : 0;
+    }
+
+    function loadLocalMovimientos() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        appMsg.textContent = "Error al leer datos locales: " + err.message;
+        appMsg.className = "msg err";
+        return [];
+      }
+    }
+
+    function saveLocalMovimientos(rows) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
     }
 
     function recalcUsdtFromClpAndRate() {
@@ -661,6 +603,7 @@
         soldUsdtStat.textContent = "0.00";
         netUsdtValue.textContent = "0.00 USDT";
         netBox.className = "net-box";
+        netCaption.textContent = "Total USDT acumulado menos ventas de USDT a Bs";
         return;
       }
 
@@ -694,50 +637,43 @@
       });
 
       movTableBody.querySelectorAll("button[data-id]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", () => {
           const id = btn.getAttribute("data-id");
-          if (!id || !db) return;
-          try {
-            await db.collection("movimientos").doc(id).delete();
-          } catch (err) {
-            appMsg.textContent = "No se pudo eliminar: " + err.message;
-            appMsg.className = "msg err";
-          }
+          if (!id) return;
+          const remaining = loadLocalMovimientos().filter((item) => String(item.id) !== String(id));
+          saveLocalMovimientos(remaining);
+          renderMovimientos(remaining);
+          appMsg.textContent = "Movimiento eliminado de este dispositivo.";
+          appMsg.className = "msg";
         });
       });
     }
 
-    movForm.addEventListener("submit", async (e) => {
+    movForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (!db) {
-        appMsg.textContent = "Firebase no está inicializado.";
-        appMsg.className = "msg err";
-        return;
-      }
 
-      const payload = {
+      const newItem = {
+        id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 7),
         fecha: fechaInput.value || new Date().toISOString(),
         clp: num(clpInput.value),
         nota: notaInput.value.trim(),
         compraUsdt: buyActive ? num(usdtCompradoInput.value) : 0,
-        ventaUsdt: num(ventaUsdtInput.value),
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        ventaUsdt: num(ventaUsdtInput.value)
       };
 
-      try {
-        await db.collection("movimientos").add(payload);
-        appMsg.textContent = "Movimiento guardado en Firestore.";
-        appMsg.className = "msg";
-        clpInput.value = "";
-        notaInput.value = "";
-        tasaCompraInput.value = "";
-        usdtCompradoInput.value = "";
-        ventaUsdtInput.value = "";
-        setDefaultDate();
-      } catch (err) {
-        appMsg.textContent = "Error al guardar: " + err.message;
-        appMsg.className = "msg err";
-      }
+      const current = loadLocalMovimientos();
+      current.push(newItem);
+      saveLocalMovimientos(current);
+      renderMovimientos(current);
+
+      appMsg.textContent = "Movimiento guardado en este dispositivo.";
+      appMsg.className = "msg";
+      clpInput.value = "";
+      notaInput.value = "";
+      tasaCompraInput.value = "";
+      usdtCompradoInput.value = "";
+      ventaUsdtInput.value = "";
+      setDefaultDate();
     });
 
     exportBtn.addEventListener("click", () => {
@@ -763,83 +699,8 @@
       XLSX.writeFile(wb, "Casa_de_Cambio_JR.xlsx");
     });
 
-    loginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      authMsg.textContent = "";
-      authMsg.className = "msg";
-      if (!auth) {
-        authMsg.textContent = "Revisa firebaseConfig en index.html antes de iniciar sesión.";
-        authMsg.className = "msg err";
-        return;
-      }
-      try {
-        await auth.signInWithEmailAndPassword(loginEmail.value.trim(), loginPass.value);
-      } catch (err) {
-        authMsg.textContent = "Error al iniciar sesión: " + err.message;
-        authMsg.className = "msg err";
-      }
-    });
-
-    logoutBtn.addEventListener("click", async () => {
-      if (auth) await auth.signOut();
-    });
-
     setDefaultDate();
-
-    const fallbackTimer = setTimeout(() => {
-      if (syncBadge.textContent === "Inicializando...") {
-        setBadge("Listo sin conexión", "err");
-        authMsg.textContent = "Verifica los datos de firebaseConfig en index.html.";
-        authMsg.className = "msg err";
-      }
-    }, 3500);
-
-    try {
-      if (typeof firebase === "undefined") {
-        throw new Error("No cargaron los scripts de Firebase.");
-      }
-      if (!firebase.apps.length) {
-        firebase.initializeApp(firebaseConfig);
-      }
-      auth = firebase.auth();
-      db = firebase.firestore();
-
-      auth.onAuthStateChanged((user) => {
-        clearTimeout(fallbackTimer);
-        if (unsubscribeSnapshot) {
-          unsubscribeSnapshot();
-          unsubscribeSnapshot = null;
-        }
-
-        if (user) {
-          setBadge("En línea", "ok");
-          logoutBtn.classList.remove("hidden");
-          authCard.classList.add("hidden");
-          appCard.classList.remove("hidden");
-
-          unsubscribeSnapshot = db.collection("movimientos").onSnapshot(
-            (snap) => {
-              const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-              renderMovimientos(docs);
-            },
-            (err) => {
-              appMsg.textContent = "Error al leer Firestore: " + err.message;
-              appMsg.className = "msg err";
-            }
-          );
-        } else {
-          setBadge("Sesión cerrada");
-          logoutBtn.classList.add("hidden");
-          authCard.classList.remove("hidden");
-          appCard.classList.add("hidden");
-          renderMovimientos([]);
-        }
-      });
-    } catch (err) {
-      clearTimeout(fallbackTimer);
-      setBadge("Error de config", "err");
-      authMsg.textContent = err.message;
-      authMsg.className = "msg err";
-    }
+    renderMovimientos(loadLocalMovimientos());
   </script>
 </body>
+</html>
