@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Casa de Cambio JR — Control Mensual (Local + Firebase)</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --card-2: #192232;
+      --text: #f3f6fb;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.09);
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.15);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px;
+    }
+
+    .app {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      font-size: 1.2rem;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .badge.ok {
+      color: var(--green);
+      background: var(--green-bg);
+      border-color: rgba(16, 185, 129, 0.3);
+    }
+
+    .badge.err {
+      color: #fca5a5;
+      background: var(--red-bg);
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .net-box {
+      border-radius: var(--radius);
+      padding: 18px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .net-box.negative {
+      background: var(--red-bg);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+
+    .net-box.positive {
+      background: var(--green-bg);
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+
+    .net-label {
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+
+    .net-value {
+      font-size: 2.1rem;
+      font-weight: 900;
+      margin: 6px 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .net-box.negative .net-value {
+      color: #fca5a5;
+    }
+
+    .net-box.positive .net-value {
+      color: #6ee7b7;
+    }
+
+    .net-caption {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .stat-title {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-num {
+      font-size: 1.08rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="text"],
+    input[type="datetime-local"] {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.98rem;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+    }
+
+    .toggle-btn {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toggle-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .buy-box {
+      grid-column: 1 / -1;
+      background: rgba(59, 130, 246, 0.08);
+      border: 1px dashed rgba(59, 130, 246, 0.45);
+      border-radius: 14px;
+      padding: 14px;
+      display: none;
+      gap: 12px;
+    }
+
+    .buy-box.open {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    @media (max-width: 600px) {
+      .buy-box.open {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .actions-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    button.btn {
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 0.94rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      min-width: 840px;
+    }
+
+    th, td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+
+    .icon-btn:hover {
+      color: var(--text);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .msg {
+      font-size: 0.84rem;
+      margin-top: 10px;
+      color: #93c5fd;
+      min-height: 18px;
+      white-space: pre-line;
+    }
+
+    .msg.err {
+      color: #fca5a5;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card header">
+      <div>
+        <h1 class="brand-title">CASA DE CAMBIO JR</h1>
+        <div class="brand-sub">Registro mensual CLP / USDT — Conectado a Firebase</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span id="syncBadge" class="badge">Inicializando...</span>
+        <button id="logoutBtn" class="icon-btn hidden" type="button">Cerrar sesión</button>
+      </div>
+    </div>
+
+    <div id="authCard" class="card">
+      <h2 class="section-title" style="margin-bottom:6px;">Iniciar sesión</h2>
+      <p class="brand-sub" style="margin-bottom:14px;">
+        Inicia sesión con el correo y contraseña registrados en Firebase Authentication.
+      </p>
+      <form id="loginForm" class="form-grid">
+        <div class="field">
+          <label class="label-row" for="loginEmail">Correo electrónico</label>
+          <input id="loginEmail" type="email" required placeholder="tu-correo@ejemplo.com" autocomplete="email" />
+        </div>
+        <div class="field">
+          <label class="label-row" for="loginPass">Contraseña</label>
+          <input id="loginPass" type="password" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <div class="field full">
+          <button class="btn btn-primary" type="submit">Entrar al sistema</button>
+        </div>
+      </form>
+      <div id="authMsg" class="msg"></div>
+    </div>
+
+    <div id="appCard" class="card hidden">
+      <div id="netBox" class="net-box">
+        <div class="net-label">Balance Neto USDT</div>
+        <div id="netUsdtValue" class="net-value">0.00 USDT</div>
+        <div id="netCaption" class="net-caption">Total USDT acumulado menos ventas de USDT a Bs</div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-title">Total CLP acumulado</div>
+          <div id="totalClpStat" class="stat-num">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-title">Total USDT acumulado</div>
+          <div id="totalUsdtStat" class="stat-num">0.00</div>
+        </div>
+        <div class="stat">
+          <div class="stat-title">Venta USDT a Bs</div>
+          <div id="soldUsdtStat" class="stat-num">0.00</div>
+        </div>
+      </div>
+
+      <form id="movForm" class="form-grid" style="margin-top:16px;">
+        <div class="field">
+          <label class="label-row" for="fechaInput">Fecha y hora</label>
+          <input id="fechaInput" type="datetime-local" required />
+        </div>
+
+        <div class="field">
+          <label class="label-row" for="clpInput">Monto CLP</label>
+          <input id="clpInput" type="number" step="any" placeholder="0" />
+        </div>
+
+        <div class="field full">
+          <label class="label-row" for="notaInput">Nota / Motivo (opcional)</label>
+          <input id="notaInput" type="text" maxlength="120" placeholder="Ej: Depósito a cuenta, abono, retiro..." />
+        </div>
+
+        <div class="field full">
+          <div class="label-row">
+            <span>Compra de pesos a USDT</span>
+            <button id="toggleBuyBtn" class="toggle-btn" type="button">Activar compra USDT</button>
+          </div>
+        </div>
+
+        <div id="buyBox" class="buy-box">
+          <div class="field">
+            <label class="label-row" for="tasaCompraInput">Tasa de compra (CLP por USDT)</label>
+            <input id="tasaCompraInput" type="number" step="any" placeholder="Ej: 950" />
+          </div>
+          <div class="field">
+            <label class="label-row" for="usdtCompradoInput">USDT recibido (calculado o manual)</label>
+            <input id="usdtCompradoInput" type="number" step="any" placeholder="0.00" />
+          </div>
+        </div>
+
+        <div class="field full">
+          <label class="label-row" for="ventaUsdtInput">Venta de USDT a Bs (cantidad USDT vendida)</label>
+          <input id="ventaUsdtInput" type="number" step="any" placeholder="0.00" />
+        </div>
+
+        <div class="field full">
+          <div class="actions-row">
+            <button class="btn btn-primary" type="submit">Guardar movimiento</button>
+            <button id="exportBtn" class="btn btn-secondary" type="button">Exportar Excel (.xlsx)</button>
+            <button id="clearFormBtn" class="btn btn-danger" type="button">Limpiar campos</button>
+          </div>
+        </div>
+      </form>
+
+      <div id="appMsg" class="msg"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Monto CLP</th>
+              <th>Total CLP</th>
+              <th>Nota</th>
+              <th>Compra USDT</th>
+              <th>Saldo USDT</th>
+              <th>Total USDT</th>
+              <th>Venta USDT a Bs</th>
+              <th>Balance Neto</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="movTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCsfwjTlti1Fz_AaxdMgfsejozkAfV0fb4",
+      authDomain: "casa-cambio-jr.firebaseapp.com",
+      projectId: "casa-cambio-jr",
+      storageBucket: "casa-cambio-jr.firebasestorage.app",
+      messagingSenderId: "1081419322316",
+      appId: "1:1081419322316:web:73def9b6773ccbcdb54369"
+    };
+
+    const syncBadge = document.getElementById("syncBadge");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const authCard = document.getElementById("authCard");
+    const appCard = document.getElementById("appCard");
+    const loginForm = document.getElementById("loginForm");
+    const loginEmail = document.getElementById("loginEmail");
+    const loginPass = document.getElementById("loginPass");
+    const authMsg = document.getElementById("authMsg");
+    const appMsg = document.getElementById("appMsg");
+
+    const fechaInput = document.getElementById("fechaInput");
+    const clpInput = document.getElementById("clpInput");
+    const notaInput = document.getElementById("notaInput");
+    const toggleBuyBtn = document.getElementById("toggleBuyBtn");
+    const buyBox = document.getElementById("buyBox");
+    const tasaCompraInput = document.getElementById("tasaCompraInput");
+    const usdtCompradoInput = document.getElementById("usdtCompradoInput");
+    const ventaUsdtInput = document.getElementById("ventaUsdtInput");
+    const movForm = document.getElementById("movForm");
+    const exportBtn = document.getElementById("exportBtn");
+    const clearFormBtn = document.getElementById("clearFormBtn");
+    const movTableBody = document.getElementById("movTableBody");
+
+    const netBox = document.getElementById("netBox");
+    const netUsdtValue = document.getElementById("netUsdtValue");
+    const netCaption = document.getElementById("netCaption");
+    const totalClpStat = document.getElementById("totalClpStat");
+    const totalUsdtStat = document.getElementById("totalUsdtStat");
+    const soldUsdtStat = document.getElementById("soldUsdtStat");
+
+    let auth = null;
+    let db = null;
+    let unsubscribeSnapshot = null;
+    let movimientosCache = [];
+    let buyActive = false;
+
+    function setBadge(text, mode = "") {
+      syncBadge.textContent = text;
+      syncBadge.className = "badge" + (mode ? " " + mode : "");
+    }
+
+    function setDefaultDate() {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      fechaInput.value = now.toISOString().slice(0, 16);
+    }
+
+    function formatDate(isoOrDate) {
+      const d = new Date(isoOrDate);
+      if (Number.isNaN(d.getTime())) return String(isoOrDate || "");
+      return d.toLocaleString("es-CL", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function num(val) {
+      const n = parseFloat(val);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function recalcUsdtFromClpAndRate() {
+      if (!buyActive) return;
+      const clp = num(clpInput.value);
+      const tasa = num(tasaCompraInput.value);
+      if (clp > 0 && tasa > 0) {
+        usdtCompradoInput.value = (clp / tasa).toFixed(2);
+      }
+    }
+
+    toggleBuyBtn.addEventListener("click", () => {
+      buyActive = !buyActive;
+      toggleBuyBtn.classList.toggle("active", buyActive);
+      buyBox.classList.toggle("open", buyActive);
+      if (!buyActive) {
+        tasaCompraInput.value = "";
+        usdtCompradoInput.value = "";
+      } else {
+        recalcUsdtFromClpAndRate();
+      }
+    });
+
+    clpInput.addEventListener("input", recalcUsdtFromClpAndRate);
+    tasaCompraInput.addEventListener("input", recalcUsdtFromClpAndRate);
+
+    clearFormBtn.addEventListener("click", () => {
+      clpInput.value = "";
+      notaInput.value = "";
+      tasaCompraInput.value = "";
+      usdtCompradoInput.value = "";
+      ventaUsdtInput.value = "";
+      setDefaultDate();
+      appMsg.textContent = "";
+      appMsg.className = "msg";
+    });
+
+    function computeRows(rawRows) {
+      const ordered = [...rawRows].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+      let totalClp = 0;
+      let totalUsdt = 0;
+      let totalVentaUsdt = 0;
+
+      return ordered.map((item) => {
+        const clp = num(item.clp);
+        const compraUsdt = num(item.compraUsdt);
+        const ventaUsdt = num(item.ventaUsdt);
+
+        totalClp += clp;
+        totalUsdt += compraUsdt;
+        totalVentaUsdt += ventaUsdt;
+
+        const saldoUsdt = totalUsdt - totalVentaUsdt;
+        const balanceNeto = saldoUsdt;
+
+        return {
+          ...item,
+          nota: String(item.nota || "").trim(),
+          clp,
+          totalClp,
+          compraUsdt,
+          saldoUsdt,
+          totalUsdt,
+          ventaUsdt,
+          balanceNeto
+        };
+      });
+    }
+
+    function renderMovimientos(rawRows) {
+      movimientosCache = computeRows(rawRows);
+      movTableBody.innerHTML = "";
+
+      if (movimientosCache.length === 0) {
+        totalClpStat.textContent = "0";
+        totalUsdtStat.textContent = "0.00";
+        soldUsdtStat.textContent = "0.00";
+        netUsdtValue.textContent = "0.00 USDT";
+        netBox.className = "net-box";
+        return;
+      }
+
+      const last = movimientosCache[movimientosCache.length - 1];
+      totalClpStat.textContent = last.totalClp.toLocaleString("es-CL");
+      totalUsdtStat.textContent = last.totalUsdt.toFixed(2);
+      soldUsdtStat.textContent = movimientosCache.reduce((acc, r) => acc + r.ventaUsdt, 0).toFixed(2);
+
+      const net = last.balanceNeto;
+      netUsdtValue.textContent = `${net.toFixed(2)} USDT`;
+      netBox.className = "net-box " + (net < 0 ? "negative" : net > 0 ? "positive" : "");
+      netCaption.textContent = net < 0
+        ? "Balance negativo: las ventas de USDT superan el USDT acumulado"
+        : "Total USDT acumulado menos ventas de USDT a Bs";
+
+      [...movimientosCache].reverse().forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${formatDate(row.fecha)}</td>
+          <td>${row.clp.toLocaleString("es-CL")}</td>
+          <td>${row.totalClp.toLocaleString("es-CL")}</td>
+          <td>${escapeHtml(row.nota || "-")}</td>
+          <td>${row.compraUsdt.toFixed(2)}</td>
+          <td>${row.saldoUsdt.toFixed(2)}</td>
+          <td>${row.totalUsdt.toFixed(2)}</td>
+          <td>${row.ventaUsdt.toFixed(2)}</td>
+          <td><strong>${row.balanceNeto.toFixed(2)}</strong></td>
+          <td><button class="icon-btn" type="button" data-id="${row.id}">Eliminar</button></td>
+        `;
+        movTableBody.appendChild(tr);
+      });
+
+      movTableBody.querySelectorAll("button[data-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          if (!id || !db) return;
+          try {
+            await db.collection("movimientos").doc(id).delete();
+          } catch (err) {
+            appMsg.textContent = "No se pudo eliminar: " + err.message;
+            appMsg.className = "msg err";
+          }
+        });
+      });
+    }
+
+    movForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!db) {
+        appMsg.textContent = "Firebase no está inicializado.";
+        appMsg.className = "msg err";
+        return;
+      }
+
+      const payload = {
+        fecha: fechaInput.value || new Date().toISOString(),
+        clp: num(clpInput.value),
+        nota: notaInput.value.trim(),
+        compraUsdt: buyActive ? num(usdtCompradoInput.value) : 0,
+        ventaUsdt: num(ventaUsdtInput.value),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+
+      try {
+        await db.collection("movimientos").add(payload);
+        appMsg.textContent = "Movimiento guardado en Firestore.";
+        appMsg.className = "msg";
+        clpInput.value = "";
+        notaInput.value = "";
+        tasaCompraInput.value = "";
+        usdtCompradoInput.value = "";
+        ventaUsdtInput.value = "";
+        setDefaultDate();
+      } catch (err) {
+        appMsg.textContent = "Error al guardar: " + err.message;
+        appMsg.className = "msg err";
+      }
+    });
+
+    exportBtn.addEventListener("click", () => {
+      if (!window.XLSX || movimientosCache.length === 0) {
+        appMsg.textContent = "No hay movimientos para exportar.";
+        appMsg.className = "msg err";
+        return;
+      }
+      const rowsForSheet = movimientosCache.map((r) => ({
+        Fecha: formatDate(r.fecha),
+        "Monto CLP": r.clp,
+        "Total CLP": r.totalClp,
+        Nota: r.nota,
+        "Compra de pesos a USDT": r.compraUsdt,
+        "Saldo USDT": r.saldoUsdt,
+        "Total USDT": r.totalUsdt,
+        "Venta de USDT a Bs": r.ventaUsdt,
+        "Balance Neto USDT": r.balanceNeto
+      }));
+      const ws = XLSX.utils.json_to_sheet(rowsForSheet);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Control CLP USDT");
+      XLSX.writeFile(wb, "Casa_de_Cambio_JR.xlsx");
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authMsg.textContent = "";
+      authMsg.className = "msg";
+      if (!auth) {
+        authMsg.textContent = "Revisa firebaseConfig en index.html antes de iniciar sesión.";
+        authMsg.className = "msg err";
+        return;
+      }
+      try {
+        await auth.signInWithEmailAndPassword(loginEmail.value.trim(), loginPass.value);
+      } catch (err) {
+        authMsg.textContent = "Error al iniciar sesión: " + err.message;
+        authMsg.className = "msg err";
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      if (auth) await auth.signOut();
+    });
+
+    setDefaultDate();
+
+    const fallbackTimer = setTimeout(() => {
+      if (syncBadge.textContent === "Inicializando...") {
+        setBadge("Listo sin conexión", "err");
+        authMsg.textContent = "Verifica los datos de firebaseConfig en index.html.";
+        authMsg.className = "msg err";
+      }
+    }, 3500);
+
+    try {
+      if (typeof firebase === "undefined") {
+        throw new Error("No cargaron los scripts de Firebase.");
+      }
+      if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+      auth = firebase.auth();
+      db = firebase.firestore();
+
+      auth.onAuthStateChanged((user) => {
+        clearTimeout(fallbackTimer);
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot();
+          unsubscribeSnapshot = null;
+        }
+
+        if (user) {
+          setBadge("En línea", "ok");
+          logoutBtn.classList.remove("hidden");
+          authCard.classList.add("hidden");
+          appCard.classList.remove("hidden");
+
+          unsubscribeSnapshot = db.collection("movimientos").onSnapshot(
+            (snap) => {
+              const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+              renderMovimientos(docs);
+            },
+            (err) => {
+              appMsg.textContent = "Error al leer Firestore: " + err.message;
+              appMsg.className = "msg err";
+            }
+          );
+        } else {
+          setBadge("Sesión cerrada");
+          logoutBtn.classList.add("hidden");
+          authCard.classList.remove("hidden");
+          appCard.classList.add("hidden");
+          renderMovimientos([]);
+        }
+      });
+    } catch (err) {
+      clearTimeout(fallbackTimer);
+      setBadge("Error de config", "err");
+      authMsg.textContent = err.message;
+      authMsg.className = "msg err";
+    }
+  </script>
+</body>
